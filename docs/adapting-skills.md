@@ -62,8 +62,9 @@ skills/<name>/
 `name` equals the `<agent>` folder. Codex rejects unknown keys; never add `sandbox_mode` or
 `mcp_servers` there (no effect). Set Cursor's `readonly: false` explicitly when the agent edits files.
 The Cursor CLI ignores home-folder subagents, which is why the fallback in rule 2 exists.
-Antigravity has no `effort` key. Leave out `tools`: the default set applies, and a wrong tool name can
-hang the subagent. Set `mainAgent: false` on spawn-only personas; `agy agents` then omits them, which
+Antigravity has no `effort` key. Its default `tools` are read-only (file reads and messaging), so list
+`tools` when the agent edits files or runs commands, e.g. `[read_file, edit_file, run_command]`; take names
+from a `self` subagent transcript, because a wrong tool name can hang the subagent. Set `mainAgent: false` on spawn-only personas; `agy agents` then omits them, which
 is expected (it lists only main agents).
 
 ## Global instructions
