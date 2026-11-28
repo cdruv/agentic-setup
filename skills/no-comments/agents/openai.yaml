@@ -1,0 +1,5 @@
+interface:
+  display_name: "no-comments"
+  short_description: "Delete narrating comments in a diff; run only when explicitly invoked."
+policy:
+  allow_implicit_invocation: false
