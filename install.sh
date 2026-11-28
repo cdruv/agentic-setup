@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Link this repo's skills, subagents and Claude files into the harness directories listed in
-# harnesses.conf (override with HARNESSES_CONF=<path>).
+# Link this repo's skills, subagents, global AGENTS.md and Claude files into the harness
+# directories listed in harnesses.conf (override with HARNESSES_CONF=<path>).
 #
 #   ./install.sh          create or repair links (idempotent)
 #   ./install.sh --check  report missing links, files a harness still needs, stale harness
@@ -24,7 +24,8 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$HOME/.agents/backup-$STAMP"
 
 # Parallel arrays filled by load_harnesses, one element per harness.
-H_IDS=() H_SKILLS=() H_AGENTS=() H_EXT=() H_ALSO=()
+H_IDS=() H_SKILLS=() H_AGENTS=() H_EXT=() H_ALSO=() H_RULES=()
+GLOBAL_RULES="$REPO/global/AGENTS.md"
 
 say() { printf '%s\n' "$*"; }
 die() { say "error: $*" >&2; exit 1; }
@@ -49,14 +50,14 @@ expand_home() {
 
 load_harnesses() {
   [[ -f $CONF ]] || die "harness config not found: $CONF"
-  local line n=0 id skills agents ext also extra dir item
+  local line n=0 id skills agents ext also rules extra dir item
   while IFS= read -r line || [[ -n $line ]]; do
     n=$((n + 1))
     line=${line%%#*}
     [[ $line =~ ^[[:space:]]*$ ]] && continue
-    id='' skills='' agents='' ext='' also='' extra=''
-    read -r id skills agents ext also extra <<<"$line"
-    [[ -n $also && -z $extra ]] || die "$CONF:$n: expected 5 columns (id skills_dir agents_dir agent_ext also_reads), got: $line"
+    id='' skills='' agents='' ext='' also='' rules='' extra=''
+    read -r id skills agents ext also rules extra <<<"$line"
+    [[ -n $rules && -z $extra ]] || die "$CONF:$n: expected 6 columns (id skills_dir agents_dir agent_ext also_reads rules_file), got: $line"
     [[ $id =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "$CONF:$n: bad id '$id' (lowercase letters, digits, hyphens)"
     [[ $ext =~ ^[a-z]+$ ]] || die "$CONF:$n: bad agent_ext '$ext'"
     ((${#H_IDS[@]})) && in_list "$id" "${H_IDS[@]}" && die "$CONF:$n: duplicate harness id '$id'"
@@ -72,7 +73,12 @@ load_harnesses() {
       done
       also=$dir
     fi
-    H_IDS+=("$id") H_SKILLS+=("$skills") H_AGENTS+=("$agents") H_EXT+=("$ext") H_ALSO+=("$also")
+    if [[ $rules == - ]]; then
+      rules=''
+    else
+      rules=$(expand_home "$rules") || die "$CONF:$n: rules_file must start with ~ or /"
+    fi
+    H_IDS+=("$id") H_SKILLS+=("$skills") H_AGENTS+=("$agents") H_EXT+=("$ext") H_ALSO+=("$also") H_RULES+=("$rules")
   done <"$CONF"
   ((${#H_IDS[@]})) || die "$CONF lists no harnesses"
 }
@@ -88,6 +94,8 @@ uniq_lines() {
 }
 
 skill_targets() { uniq_lines "${H_SKILLS[@]}"; }
+
+rules_targets() { uniq_lines ${H_RULES[@]+"${H_RULES[@]}"}; }
 
 # Every directory --check scans for entries that don't come from this repo.
 scan_targets() {
@@ -201,6 +209,11 @@ install() {
     [[ -d ${H_AGENTS[$i]} ]] && prune_dangling "${H_AGENTS[$i]}"
   done
 
+  say "global rules"
+  while IFS= read -r target; do
+    [[ -n $target ]] && ensure_link "$GLOBAL_RULES" "$target"
+  done < <(rules_targets)
+
   if in_list claude-code "${H_IDS[@]}"; then
     say "$HOME/.claude"
     ensure_link "$REPO/claude/statusline.sh" "$HOME/.claude/statusline.sh"
@@ -299,6 +312,15 @@ check() {
     done <<<"$subagents"
   done
 
+  # Global rules links that should exist but are missing or point elsewhere.
+  while IFS= read -r target; do
+    [[ -n $target ]] || continue
+    if [[ ! -L $target || $(readlink "$target") != "$GLOBAL_RULES" ]]; then
+      say "not linked: $target (run ./install.sh)"
+      problems=$((problems + 1))
+    fi
+  done < <(rules_targets)
+
   # Skill layout: frontmatter name, per-harness lines and subagent files per configured harness.
   while IFS=$'\t' read -r name src; do
     [[ -n $name ]] || continue
@@ -329,7 +351,7 @@ check() {
     say "$problems problem(s)"
     return 1
   fi
-  say "ok: ${H_IDS[*]}: every skill and subagent is linked, complete, and comes from this repo"
+  say "ok: ${H_IDS[*]}: every skill, subagent and global rules file is linked, complete, and comes from this repo"
 }
 
 case "${1:-}" in

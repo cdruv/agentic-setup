@@ -66,9 +66,18 @@ Antigravity has no `effort` key. Leave out `tools`: the default set applies, and
 hang the subagent. Set `mainAgent: false` on spawn-only personas; `agy agents` then omits them, which
 is expected (it lists only main agents).
 
+## Global instructions
+
+`global/AGENTS.md` is the one copy of the global instructions; `install.sh` links it to each
+harness's `rules_file` column. Keep it harness-neutral, using the same inline per-harness lines as
+rule 2 where a step differs. Never add a second global file or a per-harness copy: Antigravity reads
+`~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md` and their `~/.gemini/config/` twins together, so a
+second copy is loaded twice. Cursor has no global file (User Rules live in its settings), so its
+`rules_file` is `-`.
+
 ## Adding a harness
 
-Add its line to `harnesses.conf`, run `./install.sh --check`, and write every block line and subagent
+Add its line to `harnesses.conf` (its `rules_file` from the harness's docs, or `-`), run `./install.sh --check`, and write every block line and subagent
 file it reports missing, from the harness's official docs. Removing one: delete the line, then
 everything `--check` reports stale.
 
