@@ -18,7 +18,7 @@ Defer to the subagent's fresh perspective.
 
 Where a step differs by harness, it lists one line per harness. Follow only the line for the harness you are running in. Never pass a field the tool schema rejects.
 
-**Spawn `comment-sicko`.** Pass the scope (files or diff range, base branch, absolute working directory). Do not override model or effort; the agent file sets them.
+**Spawn `comment-sicko`.** Pass the scope (files or diff range, base branch, absolute working directory). Do not pass model or effort; the subagent inherits them from you.
 - **claude-code:** `Agent` with `subagent_type: "comment-sicko"`, `description: "Comment Sicko pass"`, the scope as `prompt`. The result is its report; if it runs in the background, wait for the completion notification.
 - **cursor:** `Task` with `subagent_type: "comment-sicko"`, the scope as the prompt. Do not pass `readonly: true` or `run_in_background`. The result is its report.
 - **codex:** `spawn_agent` with `task_name: "comment_sicko"`, `fork_turns: "none"`, the scope as `message`, plus `agent_type: "comment-sicko"` if the schema offers it. Then `wait_agent` with `timeout_ms: 600000` until its final answer arrives; repeat on timeout.
@@ -27,7 +27,7 @@ Where a step differs by harness, it lists one line per harness. Follow only the 
 **If `comment-sicko` is not available,** spawn a general agent the same way and start its brief with "Read this file, skip any frontmatter, and act as that persona:" and the path.
 - **claude-code:** `subagent_type: "general-purpose"`, path `~/.claude/agents/comment-sicko.md`.
 - **cursor:** `subagent_type: "generalPurpose"`, path `~/.cursor/agents/comment-sicko.md`. The Cursor CLI ignores home-folder subagents, so this is the normal path there.
-- **codex:** no `agent_type`, add `reasoning_effort: "high"`, path `~/.codex/agents/comment-sicko.toml` (the persona is its `developer_instructions`).
+- **codex:** no `agent_type`, path `~/.codex/agents/comment-sicko.toml` (the persona is its `developer_instructions`).
 - **antigravity:** `TypeName: "self"`, path `~/.gemini/config/agents/comment-sicko.md`.
 
 **Ask the user.**
