@@ -256,6 +256,7 @@ preferences override both.
 - **claude-code:** `Agent` with `subagent_type: "general-purpose"`, `description: "Builder check"`, the filled-in prompt as `prompt`. If it runs in the background, wait for the completion notification.
 - **cursor:** `Task` with `subagent_type: "generalPurpose"`, the filled-in prompt as the prompt. Do not pass `run_in_background`.
 - **codex:** `spawn_agent` with `task_name: "builder_check"`, `fork_turns: "none"`, the filled-in prompt as `message`; then `wait_agent` with `timeout_ms: 600000` until its final answer arrives, repeating on timeout.
+- **antigravity:** `invoke_subagent` with `TypeName: "self"`, `Role: "Builder Checker"`, `Workspace: "inherit"`, the filled-in prompt as `Prompt`. Its report arrives as a message when it finishes; wait for it.
 
  When you tell your human
 partner you're writing it up, say a reviewer will read it first and you
@@ -299,6 +300,7 @@ to build what the doc describes; it never reopens what the doc settled.
 - **claude-code:** call `EnterPlanMode` (no parameters), write the plan, then `ExitPlanMode` for approval. If plan mode is unavailable (for example in `claude -p`) or the user declines it, write the plan in plain text and end the turn.
 - **cursor:** call `SwitchMode` with `target_mode_id: "plan"` and plan there. If `SwitchMode` is unavailable, ask the user to switch to Plan mode, give them a one-line prompt naming the design doc, and end the turn.
 - **codex:** you cannot switch modes yourself. If the collaboration mode is already Plan, give the plan in a `<proposed_plan>` block. Otherwise ask the user to switch to Plan mode, give them a one-line prompt naming the design doc, and end the turn. Do not use `update_plan` for this; it is a checklist tool, not plan mode.
+- **antigravity:** you cannot switch modes yourself. If the session is already in `plan` mode, write the plan there for review. Otherwise ask the user to switch to plan mode (`Shift+Tab`), give them a one-line prompt naming the design doc, and end the turn. Do not call `enter_plan_mode` or `exit_plan_mode`; they hand turns between the Orchestrator's planner and executor models, not plan mode.
 
 Until the user approves the plan, nothing gets built.
 

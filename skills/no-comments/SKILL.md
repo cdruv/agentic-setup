@@ -22,16 +22,19 @@ Where a step differs by harness, it lists one line per harness. Follow only the 
 - **claude-code:** `Agent` with `subagent_type: "comment-sicko"`, `description: "Comment Sicko pass"`, the scope as `prompt`. The result is its report; if it runs in the background, wait for the completion notification.
 - **cursor:** `Task` with `subagent_type: "comment-sicko"`, the scope as the prompt. Do not pass `readonly: true` or `run_in_background`. The result is its report.
 - **codex:** `spawn_agent` with `task_name: "comment_sicko"`, `fork_turns: "none"`, the scope as `message`, plus `agent_type: "comment-sicko"` if the schema offers it. Then `wait_agent` with `timeout_ms: 600000` until its final answer arrives; repeat on timeout.
+- **antigravity:** `invoke_subagent` with `TypeName: "comment-sicko"`, `Role: "Comment Sicko"`, `Workspace: "inherit"`, the scope as `Prompt`. Its report arrives as a message when it finishes; wait for it.
 
 **If `comment-sicko` is not available,** spawn a general agent the same way and start its brief with "Read this file, skip any frontmatter, and act as that persona:" and the path.
 - **claude-code:** `subagent_type: "general-purpose"`, path `~/.claude/agents/comment-sicko.md`.
 - **cursor:** `subagent_type: "generalPurpose"`, path `~/.cursor/agents/comment-sicko.md`. The Cursor CLI ignores home-folder subagents, so this is the normal path there.
 - **codex:** no `agent_type`, add `reasoning_effort: "high"`, path `~/.codex/agents/comment-sicko.toml` (the persona is its `developer_instructions`).
+- **antigravity:** `TypeName: "self"`, path `~/.gemini/config/agents/comment-sicko.md`.
 
 **Ask the user.**
 - **claude-code:** `AskUserQuestion`; in `claude -p` it is absent, so ask in plain text and end the turn.
 - **cursor:** `AskQuestion`; where it is absent, ask in plain text and end the turn.
 - **codex:** `request_user_input` if it is listed this turn; otherwise ask in plain text and end the turn.
+- **antigravity:** `ask_question` with `questions: [{question, options, is_multi_select}]` (at least 2 options, no "Other"); in `agy -p` questions are skipped, so ask in plain text and end the turn.
 
 ## Scope
 

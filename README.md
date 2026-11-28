@@ -1,7 +1,7 @@
 # agentic-setup
 
-Skills and subagents for **Claude Code**, **Cursor** and **Codex**, kept in one repo and linked
-into each harness.
+Skills and subagents kept in one repo and linked into each harness listed in
+[`harnesses.conf`](harnesses.conf).
 
 ## Usage
 
@@ -31,12 +31,11 @@ To add or adapt a skill, or add a harness, follow [docs/adapting-skills.md](docs
    Set `HARNESSES_CONF=<path>` to use another file.
 2. **Finds skills:** every folder with a `SKILL.md` in `skills/` (own) and `.agents/skills/`
    (external). The same name in both is an error.
-3. **Links each skill** into every distinct `skills_dir`: today `~/.claude/skills` (Claude Code)
-   and `~/.agents/skills` (Cursor and Codex). Cursor also reads `~/.claude/skills`; both links
-   point at the same folder, so it sees one skill.
+3. **Links each skill** into every distinct `skills_dir`. Harnesses that share a folder get one
+   link, and a harness that reads several of them still sees one skill, since every link points at
+   the same folder.
 4. **Links subagents:** each `skills/<skill>/subagents/<agent>/<id>.<ext>` goes to that harness's
-   agents folder as `<agent>.<ext>`: `~/.claude/agents/*.md`, `~/.cursor/agents/*.md`,
-   `~/.codex/agents/*.toml`. Two skills defining the same agent is an error.
+   `agents_dir` as `<agent>.<ext>`. Two skills defining the same agent is an error.
 5. **Links Claude files** when `claude-code` is configured: `claude/statusline.sh` to
    `~/.claude/statusline.sh`.
 6. **Handles what's already there:** if a path with the same name exists and isn't a link to
