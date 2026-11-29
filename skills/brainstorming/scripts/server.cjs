@@ -3,8 +3,6 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-// ========== WebSocket Protocol (RFC 6455) ==========
-
 const OPCODES = { TEXT: 0x01, CLOSE: 0x08, PING: 0x09, PONG: 0x0A };
 const WS_MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_FRAME_PAYLOAD_BYTES = 10 * 1024 * 1024;
@@ -80,23 +78,18 @@ function decodeFrame(buffer) {
   return { opcode, payload: data, bytesConsumed: totalLen };
 }
 
-// ========== Configuration ==========
-
 const PORT_FILE = process.env.BRAINSTORM_PORT_FILE || null;
 const randomPort = () => 49152 + Math.floor(Math.random() * 16383);
-// Prefer an explicit port, else the port this session last bound (so a restart
-// reuses it and an already-open browser tab reconnects), else a random high port.
 function preferredPort() {
   if (process.env.BRAINSTORM_PORT) return Number(process.env.BRAINSTORM_PORT);
   if (PORT_FILE) {
     try {
       const p = Number(fs.readFileSync(PORT_FILE, 'utf-8').trim());
       if (Number.isInteger(p) && p > 1023 && p < 65536) return p;
-    } catch (e) { /* no prior port recorded */ }
+    } catch (e) {}
   }
   return randomPort();
 }
-let PORT = preferredPort();
 const HOST = process.env.BRAINSTORM_HOST || '127.0.0.1';
 const URL_HOST = process.env.BRAINSTORM_URL_HOST || (HOST === '127.0.0.1' ? 'localhost' : HOST);
 const SESSION_DIR = process.env.BRAINSTORM_DIR || '/tmp/brainstorm';
@@ -112,21 +105,13 @@ const TELEMETRY_DISABLE_ENV_VARS = [
 const SUPERPOWERS_TELEMETRY_DISABLED = TELEMETRY_DISABLE_ENV_VARS.some(name => isTruthyEnv(process.env[name]));
 let ownerPid = process.env.BRAINSTORM_OWNER_PID ? Number(process.env.BRAINSTORM_OWNER_PID) : null;
 
-// Per-session secret key. The companion is reachable by any local browser tab
-// and, when bound to a non-loopback host, by any host that can route to it.
-// The key authenticates the real client uniformly across loopback, tunnel, and
-// remote binds — and defeats DNS rebinding — where a Host/Origin allowlist
-// cannot. It rides the served URL as ?key= and is mirrored into a cookie on
-// first load so same-origin subresources and the WebSocket carry it for free.
-// Persisted alongside the port (BRAINSTORM_TOKEN_FILE) so a restart keeps the
-// same key and an already-open tab's cookie still validates.
 const TOKEN_FILE = process.env.BRAINSTORM_TOKEN_FILE || null;
 function generateToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
 function chmodOwnerOnly(file) {
-  try { fs.chmodSync(file, 0o600); } catch (e) { /* best effort */ }
+  try { fs.chmodSync(file, 0o600); } catch (e) {}
 }
 
 function initialToken() {
@@ -140,23 +125,63 @@ function initialToken() {
         chmodOwnerOnly(TOKEN_FILE);
         return { value: t, source: 'file' };
       }
-    } catch (e) { /* no prior token recorded */ }
+    } catch (e) {}
   }
   return { value: generateToken(), source: 'generated' };
 }
 
-const tokenInfo = initialToken();
-let TOKEN = tokenInfo.value;
-let tokenSource = tokenInfo.source;
-let COOKIE_NAME = 'brainstorm-key-' + PORT; // refined to the actual bound port in onListen
+function createSessionBinding() {
+  const initial = initialToken();
+  const state = {
+    port: preferredPort(),
+    token: initial.value,
+    tokenSource: initial.source,
+    isFallbackPort: false
+  };
+
+  return {
+    get port() { return state.port; },
+    get token() { return state.token; },
+    cookieName() {
+      // Browsers share cookies across ports on localhost, so scope the cookie name to the bound port.
+      return 'brainstorm-key-' + state.port;
+    },
+    companionUrl() {
+      return 'http://' + urlHostForHttp(URL_HOST) + ':' + state.port + '/?key=' + state.token;
+    },
+    canFallBack() {
+      return !state.isFallbackPort;
+    },
+    switchToFallbackPort() {
+      if (state.tokenSource === 'env') return false;
+      state.isFallbackPort = true;
+      state.port = randomPort();
+      if (state.tokenSource === 'file') {
+        state.token = generateToken();
+        state.tokenSource = 'generated-fallback';
+      }
+      return true;
+    },
+    persistIfPreferred() {
+      if (state.isFallbackPort || !PORT_FILE) return;
+      try { fs.writeFileSync(PORT_FILE, String(state.port)); } catch (e) {}
+      if (TOKEN_FILE) {
+        try {
+          fs.writeFileSync(TOKEN_FILE, state.token, { mode: 0o600 });
+          chmodOwnerOnly(TOKEN_FILE);
+        } catch (e) {}
+      }
+    }
+  };
+}
+
+const sessionBinding = createSessionBinding();
 
 const MIME_TYPES = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml'
 };
-
-// ========== Templates and Constants ==========
 
 function waitingPage() {
   return renderBranding(`<!DOCTYPE html>
@@ -203,8 +228,6 @@ const frameTemplate = fs.readFileSync(path.join(__dirname, 'frame-template.html'
 const helperScript = fs.readFileSync(path.join(__dirname, 'helper.js'), 'utf-8');
 const helperInjection = '<script>\n' + helperScript + '\n</script>';
 
-// ========== Helper Functions ==========
-
 function readSuperpowersVersion() {
   const root = path.join(__dirname, '../../..');
   const manifests = [
@@ -216,9 +239,7 @@ function readSuperpowersVersion() {
     try {
       const data = JSON.parse(fs.readFileSync(manifest, 'utf-8'));
       if (data.version) return String(data.version);
-    } catch (e) {
-      // Packaged Codex plugins omit package.json; try the next manifest.
-    }
+    } catch (e) {}
   }
 
   return 'unknown';
@@ -283,8 +304,34 @@ function urlHostForHttp(host) {
   return h.includes(':') ? '[' + h + ']' : h;
 }
 
-function companionUrl() {
-  return 'http://' + urlHostForHttp(URL_HOST) + ':' + PORT + '/?key=' + TOKEN;
+function parseCommandLine(cmd) {
+  const args = [];
+  let current = '';
+  let quote = null;
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"' && i + 1 < cmd.length && cmd[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (current) {
+        args.push(current);
+        current = '';
+      }
+    } else {
+      current += ch;
+    }
+  }
+  if (current) args.push(current);
+  return args;
 }
 
 function browserLauncherForPlatform(url, {
@@ -301,6 +348,15 @@ function browserLauncherForPlatform(url, {
   return null;
 }
 
+function resolveBrowserLauncher(url) {
+  if (process.env.BRAINSTORM_OPEN_CMD) {
+    const argv = parseCommandLine(process.env.BRAINSTORM_OPEN_CMD);
+    if (argv.length === 0) return null;
+    return { bin: argv[0], args: [...argv.slice(1), url] };
+  }
+  return browserLauncherForPlatform(url);
+}
+
 function isRegularFileInsideContentDir(filePath) {
   let stat, realContentDir, realFilePath;
   try {
@@ -315,8 +371,6 @@ function isRegularFileInsideContentDir(filePath) {
   }
   return realFilePath.startsWith(realContentDir + path.sep);
 }
-
-// ========== Authentication ==========
 
 function timingSafeEqualStr(a, b) {
   const ab = Buffer.from(String(a));
@@ -336,19 +390,17 @@ function parseCookies(header) {
   return out;
 }
 
-// A request is authorized if it carries the session key as ?key= or as the
-// session cookie. Both are compared in constant time.
 function isAuthorized(req) {
   const q = req.url.indexOf('?');
   if (q >= 0) {
     const params = new URLSearchParams(req.url.slice(q + 1));
     if (params.has('key')) {
       const key = params.get('key');
-      return Boolean(key && timingSafeEqualStr(key, TOKEN));
+      return Boolean(key && timingSafeEqualStr(key, sessionBinding.token));
     }
   }
-  const cookie = parseCookies(req.headers['cookie'])[COOKIE_NAME];
-  if (cookie && timingSafeEqualStr(cookie, TOKEN)) return true;
+  const cookie = parseCookies(req.headers['cookie'])[sessionBinding.cookieName()];
+  if (cookie && timingSafeEqualStr(cookie, sessionBinding.token)) return true;
   return false;
 }
 
@@ -382,25 +434,20 @@ function isAllowedWebSocketOrigin(req) {
   return origin === 'http://' + host;
 }
 
-// ========== HTTP Request Handler ==========
-
 function handleRequest(req, res) {
   if (!isAuthorized(req)) {
     res.writeHead(403, securityHeaders({ 'Content-Type': 'text/html; charset=utf-8' }));
     res.end(FORBIDDEN_PAGE);
     return;
   }
-  touchActivity(); // only authorized requests count as activity
+  touchActivity();
 
-  // Mirror the key into a cookie so same-origin subresources (/files/*) can
-  // authenticate after bootstrap. HttpOnly keeps it away from page scripts; the
-  // WebSocket Origin check below is what blocks cross-origin localhost injection.
   res.setHeader('Set-Cookie',
-    COOKIE_NAME + '=' + TOKEN + '; HttpOnly; SameSite=Strict; Path=/');
+    sessionBinding.cookieName() + '=' + sessionBinding.token + '; HttpOnly; SameSite=Strict; Path=/');
 
   const pathname = pathnameOf(req.url);
   const keyFromQuery = queryKey(req.url);
-  if (req.method === 'GET' && pathname === '/' && keyFromQuery && timingSafeEqualStr(keyFromQuery, TOKEN)) {
+  if (req.method === 'GET' && pathname === '/' && keyFromQuery && timingSafeEqualStr(keyFromQuery, sessionBinding.token)) {
     res.writeHead(200, securityHeaders({ 'Content-Type': 'text/html; charset=utf-8' }));
     res.end(bootstrapPage(keyFromQuery));
   } else if (req.method === 'GET' && pathname === '/') {
@@ -420,8 +467,6 @@ function handleRequest(req, res) {
   } else if (req.method === 'GET' && pathname.startsWith('/files/')) {
     const fileName = path.basename(pathname.slice(7));
     const filePath = path.join(CONTENT_DIR, fileName);
-    // Reject empty/dotfile names and anything that isn't a regular file —
-    // `/files/` would otherwise resolve to CONTENT_DIR and crash readFileSync (EISDIR).
     if (!fileName || fileName.startsWith('.') || !isRegularFileInsideContentDir(filePath)) {
       res.writeHead(404, securityHeaders());
       res.end('Not found');
@@ -436,8 +481,6 @@ function handleRequest(req, res) {
     res.end('Not found');
   }
 }
-
-// ========== WebSocket Connection Handling ==========
 
 const clients = new Set();
 
@@ -523,40 +566,23 @@ function broadcast(msg) {
   }
 }
 
-// Best-effort: open the user's browser the first time a screen is actually ready
-// to show. Skips when disabled, on a non-loopback (remote) bind, or when a
-// browser is already connected. Override the launcher with BRAINSTORM_OPEN_CMD.
 let browserOpened = false;
 function maybeOpenBrowser() {
   if (browserOpened) return;
   browserOpened = true;
-  if (!process.env.BRAINSTORM_OPEN) return; // opt-in: only after the user approves the companion
+  if (!process.env.BRAINSTORM_OPEN) return;
   if (HOST !== '127.0.0.1' && HOST !== 'localhost') return;
-  if (clients.size > 0) return; // the user already opened it
-  const url = companionUrl(); // must carry the key or the gate 403s it
+  if (clients.size > 0) return;
+  const launcher = resolveBrowserLauncher(sessionBinding.companionUrl());
+  if (!launcher) return;
   const cp = require('child_process');
-  // Operator-provided launcher: run as given (this env var is trusted operator input).
-  if (process.env.BRAINSTORM_OPEN_CMD) {
-    try { cp.exec(process.env.BRAINSTORM_OPEN_CMD + ' ' + JSON.stringify(url), () => {}); } catch (e) { /* best effort */ }
-    return;
-  }
-  // Platform launchers: pass the URL as an argv element via execFile (no shell),
-  // so a url-host containing shell metacharacters can't inject a command.
-  const launcher = browserLauncherForPlatform(url);
-  if (!launcher) return; // headless: nothing to open
-  try { cp.execFile(launcher.bin, launcher.args, () => {}); } catch (e) { /* best effort */ }
+  try { cp.execFile(launcher.bin, launcher.args, () => {}); } catch (e) {}
 }
 
-// ========== Activity Tracking ==========
-
-// Idle timeout: shut down after this long with no activity. Default 4 hours;
-// override with BRAINSTORM_IDLE_TIMEOUT_MS (start-server.sh: --idle-timeout-minutes).
 const IDLE_TIMEOUT_MS = (() => {
   const ms = Number(process.env.BRAINSTORM_IDLE_TIMEOUT_MS);
   return Number.isFinite(ms) && ms > 0 ? ms : 4 * 60 * 60 * 1000;
 })();
-// How often the watchdog checks for owner-death / idleness. Configurable mainly
-// so tests can run fast; production default is 60s.
 const LIFECYCLE_CHECK_MS = (() => {
   const ms = Number(process.env.BRAINSTORM_LIFECYCLE_CHECK_MS);
   return Number.isFinite(ms) && ms > 0 ? ms : 60 * 1000;
@@ -567,11 +593,7 @@ function touchActivity() {
   lastActivity = Date.now();
 }
 
-// ========== File Watching ==========
-
 const debounceTimers = new Map();
-
-// ========== Server Startup ==========
 
 function startServer() {
   if (!fs.existsSync(CONTENT_DIR)) fs.mkdirSync(CONTENT_DIR, { recursive: true });
@@ -595,7 +617,7 @@ function startServer() {
       debounceTimers.delete(filename);
       const filePath = path.join(CONTENT_DIR, filename);
 
-      if (!fs.existsSync(filePath)) return; // file was deleted
+      if (!fs.existsSync(filePath)) return;
       touchActivity();
 
       if (!knownFiles.has(filename)) {
@@ -626,7 +648,7 @@ function startServer() {
     // Close any upgraded WebSocket sockets so server.close() can complete and
     // the process actually exits instead of lingering on an open connection.
     for (const socket of clients) {
-      try { socket.destroy(); } catch (e) { /* already gone */ }
+      try { socket.destroy(); } catch (e) {}
     }
     server.close(() => process.exit(0));
   }
@@ -636,7 +658,6 @@ function startServer() {
     try { process.kill(ownerPid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
   }
 
-  // Periodically exit if the owner process died or we've been idle too long.
   const lifecycleCheck = setInterval(() => {
     if (!ownerAlive()) shutdown('owner process exited');
     else if (Date.now() - lastActivity > IDLE_TIMEOUT_MS) shutdown('idle timeout');
@@ -656,57 +677,30 @@ function startServer() {
     }
   }
 
-  // If the preferred port is already taken (e.g. a previous server is still
-  // alive), fall back to a random port once instead of failing.
-  let triedFallback = false;
-
   function onListen() {
-    // Cookie name keys on the ACTUAL bound port (may differ from the preferred
-    // one after an EADDRINUSE fallback) so it can't collide with another server's
-    // cookie in the shared localhost jar.
-    COOKIE_NAME = 'brainstorm-key-' + PORT;
-    // Record the bound port AND token so the next restart of this session reuses
-    // them — but ONLY when we got our preferred port. On a fallback we bound a
-    // *different* port because someone else holds the preferred one; persisting
-    // would overwrite the shared files and strand that other session's open tab.
-    if (PORT_FILE && !triedFallback) {
-      try { fs.writeFileSync(PORT_FILE, String(PORT)); } catch (e) { /* best effort */ }
-      if (TOKEN_FILE) {
-        try {
-          fs.writeFileSync(TOKEN_FILE, TOKEN, { mode: 0o600 });
-          chmodOwnerOnly(TOKEN_FILE);
-        } catch (e) { /* best effort */ }
-      }
-    }
+    sessionBinding.persistIfPreferred();
     const info = JSON.stringify({
-      type: 'server-started', port: Number(PORT), host: HOST,
-      url_host: URL_HOST, url: companionUrl(),
+      type: 'server-started', port: Number(sessionBinding.port), host: HOST,
+      url_host: URL_HOST, url: sessionBinding.companionUrl(),
       screen_dir: CONTENT_DIR, state_dir: STATE_DIR, idle_timeout_ms: IDLE_TIMEOUT_MS
     });
     console.log(info);
-    // server-info embeds the key — keep it owner-only.
     fs.writeFileSync(path.join(STATE_DIR, 'server-info'), info + '\n', { mode: 0o600 });
   }
 
   server.on('error', (err) => {
-    if (err.code === 'EADDRINUSE' && !triedFallback) {
-      if (tokenSource === 'env') {
+    if (err.code === 'EADDRINUSE' && sessionBinding.canFallBack()) {
+      if (!sessionBinding.switchToFallbackPort()) {
         console.error('Server failed to bind: preferred port is in use and BRAINSTORM_TOKEN is set; refusing fallback with explicit token');
         process.exit(1);
       }
-      triedFallback = true;
-      PORT = randomPort();
-      if (tokenSource === 'file') {
-        TOKEN = generateToken();
-        tokenSource = 'generated-fallback';
-      }
-      server.listen(PORT, HOST, onListen);
+      server.listen(sessionBinding.port, HOST, onListen);
     } else {
       console.error('Server failed to bind:', err.message);
       process.exit(1);
     }
   });
-  server.listen(PORT, HOST, onListen);
+  server.listen(sessionBinding.port, HOST, onListen);
 }
 
 if (require.main === module) {

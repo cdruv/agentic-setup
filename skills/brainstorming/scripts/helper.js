@@ -1,9 +1,8 @@
 (function() {
   const MIN_RECONNECT_MS = 500;
   const MAX_RECONNECT_MS = 30000;
-  const TOMBSTONE_AFTER_MS = 15000; // show the "paused" overlay after this long disconnected
+  const TOMBSTONE_AFTER_MS = 15000;
 
-  // Pure: next backoff delay (doubles, capped). Exported for unit tests.
   function nextReconnectDelay(current, max) {
     return Math.min(current * 2, max);
   }
@@ -11,7 +10,6 @@
     module.exports = { nextReconnectDelay, MIN_RECONNECT_MS, MAX_RECONNECT_MS, TOMBSTONE_AFTER_MS };
   }
 
-  // Everything below is browser-only; bail out when loaded in Node (tests).
   if (typeof window === 'undefined') return;
 
   let ws = null;
@@ -34,7 +32,7 @@
     return 'ws://' + window.location.host + (key ? '/?key=' + encodeURIComponent(key) : '');
   }
 
-  function reloadAfterRecovery() {
+  function reloadWithSessionKeyBootstrap() {
     const key = sessionKey();
     if (key) {
       window.location.replace('/?key=' + encodeURIComponent(key));
@@ -43,7 +41,6 @@
     }
   }
 
-  // Reflect connection state in the frame's status pill (absent on full-doc screens).
   function setStatus(state) {
     const el = document.querySelector('.status');
     if (!el) return;
@@ -58,7 +55,6 @@
     el.style.setProperty('--status-color', color);
   }
 
-  // Self-styled so it works on framed and full-document screens alike.
   function showTombstone() {
     if (tombstoneShown) return;
     tombstoneShown = true;
@@ -80,7 +76,7 @@
     ws = new WebSocket(websocketUrl());
 
     ws.onopen = () => {
-      const recovered = tombstoneShown;
+      const recoveredFromTombstone = tombstoneShown;
       everConnected = true;
       disconnectedSince = null;
       reconnectDelay = MIN_RECONNECT_MS;
@@ -88,10 +84,7 @@
       setStatus('connected');
       eventQueue.forEach(e => ws.send(JSON.stringify(e)));
       eventQueue = [];
-      // Recovered from a tombstoned outage (e.g. the server restarted on the same
-      // port) — reload through the keyed bootstrap when possible so the cookie is
-      // refreshed before the visible URL returns to bare /.
-      if (recovered) reloadAfterRecovery();
+      if (recoveredFromTombstone) reloadWithSessionKeyBootstrap();
     };
 
     ws.onmessage = (msg) => {
@@ -113,7 +106,6 @@
       reconnectDelay = nextReconnectDelay(reconnectDelay, MAX_RECONNECT_MS);
     };
 
-    // Let onclose own reconnection so we don't schedule it twice.
     ws.onerror = () => { try { ws.close(); } catch (e) {} };
   }
 
@@ -126,7 +118,6 @@
     }
   }
 
-  // Capture clicks on choice elements
   document.addEventListener('click', (e) => {
     const target = e.target.closest('[data-choice]');
     if (!target) return;
@@ -140,7 +131,6 @@
 
   });
 
-  // Frame UI: selection tracking
   window.selectedChoice = null;
 
   window.toggleSelect = function(el) {
@@ -157,7 +147,6 @@
     window.selectedChoice = el.dataset.choice;
   };
 
-  // Expose API for explicit use
   window.brainstorm = {
     send: sendEvent,
     choice: (value, metadata = {}) => sendEvent({ type: 'choice', value, ...metadata })

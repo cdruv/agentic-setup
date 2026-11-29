@@ -60,8 +60,6 @@ command_has_server_id() {
   esac
 }
 
-# Confirm a PID has this session's per-start instance id, not just a familiar
-# process name. Ambiguous or legacy metadata fails closed as stale_pid.
 is_brainstorm_server() {
   kill -0 "$1" 2>/dev/null || return 1
   local expected_id
@@ -73,8 +71,6 @@ is_brainstorm_server() {
 if [[ -f "$PID_FILE" ]]; then
   pid=$(cat "$PID_FILE")
 
-  # Refuse to signal a PID we can't prove is our server. A stale pid file may
-  # point at an unrelated process after a reboot/PID wraparound.
   if ! is_brainstorm_server "$pid"; then
     rm -f "$PID_FILE" "$SERVER_ID_FILE"
     mark_stopped "stale_pid"
@@ -82,10 +78,8 @@ if [[ -f "$PID_FILE" ]]; then
     exit 0
   fi
 
-  # Try to stop gracefully, fallback to force if still alive
   kill "$pid" 2>/dev/null || true
 
-  # Wait for graceful shutdown (up to ~2s)
   for _ in {1..20}; do
     if ! kill -0 "$pid" 2>/dev/null; then
       break
@@ -93,11 +87,9 @@ if [[ -f "$PID_FILE" ]]; then
     sleep 0.1
   done
 
-  # If still running, escalate to SIGKILL
   if kill -0 "$pid" 2>/dev/null; then
     kill -9 "$pid" 2>/dev/null || true
 
-    # Give SIGKILL a moment to take effect
     sleep 0.1
   fi
 
@@ -109,7 +101,6 @@ if [[ -f "$PID_FILE" ]]; then
   rm -f "$PID_FILE" "$SERVER_ID_FILE" "${STATE_DIR}/server.log"
   mark_stopped "stop-server.sh"
 
-  # Only delete ephemeral /tmp directories
   if [[ "$SESSION_DIR" == /tmp/* ]]; then
     rm -rf "$SESSION_DIR"
   fi
