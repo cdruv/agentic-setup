@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Link this repo's skills, subagents, global AGENTS.md and Claude files into the harness
+# Link this repo's skills, subagents, global AGENTS.md and harness files into the harness
 # directories listed in harnesses.conf (override with HARNESSES_CONF=<path>).
 #
 #   ./install.sh          create or repair links (idempotent)
@@ -219,6 +219,11 @@ install() {
     ensure_link "$REPO/claude/statusline.sh" "$HOME/.claude/statusline.sh"
   fi
 
+  if in_list antigravity "${H_IDS[@]}"; then
+    say "$HOME/.gemini/antigravity-cli"
+    ensure_link "$REPO/antigravity/statusline.sh" "$HOME/.gemini/antigravity-cli/statusline.sh"
+  fi
+
   [[ -d $BACKUP ]] && say "backups in $BACKUP"
   say "done"
 }
@@ -320,6 +325,22 @@ check() {
       problems=$((problems + 1))
     fi
   done < <(rules_targets)
+
+  # Status line links that should exist but are missing or point elsewhere.
+  if in_list claude-code "${H_IDS[@]}"; then
+    dest="$HOME/.claude/statusline.sh"
+    if [[ ! -L $dest || $(readlink "$dest") != "$REPO/claude/statusline.sh" ]]; then
+      say "not linked: $dest (run ./install.sh)"
+      problems=$((problems + 1))
+    fi
+  fi
+  if in_list antigravity "${H_IDS[@]}"; then
+    dest="$HOME/.gemini/antigravity-cli/statusline.sh"
+    if [[ ! -L $dest || $(readlink "$dest") != "$REPO/antigravity/statusline.sh" ]]; then
+      say "not linked: $dest (run ./install.sh)"
+      problems=$((problems + 1))
+    fi
+  fi
 
   # Skill layout: frontmatter name, per-harness lines and subagent files per configured harness.
   while IFS=$'\t' read -r name src; do

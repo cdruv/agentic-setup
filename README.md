@@ -21,6 +21,7 @@ skills/<name>/                 own and adopted skills
 .agents/skills/                external skills managed by `npx skills` (do not edit)
 docs/adapting-skills.md        the rules for writing and adapting skills
 claude/statusline.sh           Claude Code status line
+antigravity/statusline.sh      Antigravity CLI status line
 ```
 
 To add or adapt a skill, or add a harness, follow [docs/adapting-skills.md](docs/adapting-skills.md).
@@ -41,8 +42,9 @@ To add or adapt a skill, or add a harness, follow [docs/adapting-skills.md](docs
 5. **Links global instructions:** `global/AGENTS.md` goes to each harness's `rules_file`
    (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md`). Cursor has no such file;
    copy it into Cursor Settings → Rules → User Rules by hand.
-6. **Links Claude files** when `claude-code` is configured: `claude/statusline.sh` to
-   `~/.claude/statusline.sh`.
+6. **Links status lines** for configured harnesses: `claude/statusline.sh` to
+   `~/.claude/statusline.sh` (`claude-code`) and `antigravity/statusline.sh` to
+   `~/.gemini/antigravity-cli/statusline.sh` (`antigravity`).
 7. **Handles what's already there:** if a path with the same name exists and isn't a link to
    the repo, it is moved to `~/.agents/backup-<timestamp>/`, never deleted. Everything else in
    those directories is left alone.
