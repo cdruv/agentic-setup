@@ -1,11 +1,9 @@
 #!/bin/bash
-# Antigravity CLI status line: model effort | git | context | 5h usage | 7d usage | cwd
+# Antigravity CLI status line (stacked below default): git | context | 5h usage | 7d usage | cwd
 
 input=$(cat)
 
 {
-  read -r model
-  read -r effort
   read -r dir
   read -r ctx
   read -r ctx_size
@@ -13,6 +11,7 @@ input=$(cat)
   read -r five_reset
   read -r week
   read -r week_reset
+  read -r width
 } < <(echo "$input" | jq -r '
   def active_q:
     if . != null and (.disabled // false) == false and .remaining_fraction != null then . else null end;
@@ -25,31 +24,33 @@ input=$(cat)
       // ""
     else "" end;
 
-  (.model.display_name // "?") as $dn
+  (.model.display_name // "") as $dn
   | (.model.id // "") as $mid
-  | (.model.effort // "") as $ef
   | (if ($mid + " " + $dn) | test("claude|gpt"; "i") then "3p" else "gemini" end) as $pool
   | (.quota[$pool + "-5h"] // null) as $q5
   | (.quota[$pool + "-weekly"] // null) as $qw
-  | (if $ef != "" then ($dn | sub(" \\(" + $ef + "\\)$"; ""; "i")) else $dn end),
-    $ef,
-    (.workspace.current_dir // .cwd // ""),
+  | (.workspace.current_dir // .cwd // ""),
     (.context_window.used_percentage // ""),
     (.context_window.context_window_size // ""),
     ($q5 | used_pct),
     ($q5 | reset_epoch),
     ($qw | used_pct),
-    ($qw | reset_epoch)')
+    ($qw | reset_epoch),
+    (.terminal_width // "")')
 
 reset=$'\033[0m'
 dim=$'\033[2m'
-cyan=$'\033[36m'
 magenta=$'\033[35m'
 green=$'\033[32m'
 yellow=$'\033[33m'
 red=$'\033[31m'
 
 sep="${dim} | ${reset}"
+out=""
+
+add() {
+  if [ -n "$out" ]; then out="${out}${sep}$1"; else out="$1"; fi
+}
 
 # Green below 50%, yellow below 80%, red from there up.
 pct() {
@@ -61,9 +62,6 @@ pct() {
   fi
   printf '%s%s%%%s' "$color" "$n" "$reset"
 }
-
-out="${cyan}${model}${reset}"
-[ -n "$effort" ] && out="${out} ${dim}${effort}${reset}"
 
 # Git: branch (or short SHA when detached), * if dirty, ahead/behind upstream.
 if [ -n "$dir" ] && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -78,7 +76,7 @@ if [ -n "$dir" ] && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&
       [ "$ahead" -gt 0 ] && git_seg="${git_seg} ${green}↑${ahead}${reset}"
       [ "$behind" -gt 0 ] && git_seg="${git_seg} ${red}↓${behind}${reset}"
     fi
-    out="${out}${sep}${git_seg}"
+    add "$git_seg"
   fi
 fi
 
@@ -88,27 +86,36 @@ tok() {
 }
 
 if [ -n "$ctx" ]; then
-  out="${out}${sep}ctx: $(pct "$ctx")"
+  ctx_seg="ctx: $(pct "$ctx")"
   if [ -n "$ctx_size" ]; then
     used=$(awk -v p="$ctx" -v s="$ctx_size" 'BEGIN { printf "%d", p * s / 100 }')
-    out="${out} ${dim}($(tok "$used")/$(tok "$ctx_size"))${reset}"
+    ctx_seg="${ctx_seg} ${dim}($(tok "$used")/$(tok "$ctx_size"))${reset}"
   fi
+  add "$ctx_seg"
 else
-  out="${out}${sep}ctx: ${dim}--${reset}"
+  add "ctx: ${dim}--${reset}"
 fi
 
 if [ -n "$five" ]; then
-  out="${out}${sep}5h: $(pct "$five")"
-  [ -n "$five_reset" ] && out="${out} ${dim}(resets $(date -r "$five_reset" '+%H:%M'))${reset}"
+  five_seg="5h: $(pct "$five")"
+  [ -n "$five_reset" ] && five_seg="${five_seg} ${dim}(resets $(date -r "$five_reset" '+%H:%M'))${reset}"
+  add "$five_seg"
 fi
 
 if [ -n "$week" ]; then
-  out="${out}${sep}7d: $(pct "$week")"
-  [ -n "$week_reset" ] && out="${out} ${dim}(resets $(date -r "$week_reset" '+%a %H:%M'))${reset}"
+  week_seg="7d: $(pct "$week")"
+  [ -n "$week_reset" ] && week_seg="${week_seg} ${dim}(resets $(date -r "$week_reset" '+%a %H:%M'))${reset}"
+  add "$week_seg"
 fi
 
 if [ -n "$dir" ]; then
-  out="${out}${sep}${dim}${dir/#$HOME/~}${reset}"
+  add "${dim}${dir/#$HOME/~}${reset}"
+fi
+
+if [ -n "$width" ] && [ "$width" -gt 0 ] 2>/dev/null; then
+  plain=$(printf '%s' "$out" | sed $'s/\033\\[[0-9;]*m//g')
+  pad=$((width - ${#plain} - 1))
+  [ "$pad" -gt 0 ] && printf '%*s' "$pad" ''
 fi
 
 printf '%s' "$out"
