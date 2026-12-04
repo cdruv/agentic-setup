@@ -9,7 +9,7 @@ input=$(cat)
   read -r effort
   read -r dir
   read -r project_dir
-  read -r ctx
+  read -r ctx_used
   read -r ctx_size
   read -r five
   read -r five_reset
@@ -21,7 +21,7 @@ input=$(cat)
   (.effort.level // .effort // ""),
   (.workspace.current_dir // .cwd // ""),
   (.workspace.project_dir // .workspace.current_dir // .cwd // ""),
-  (.context_window.used_percentage // ""),
+  (.context_window.total_input_tokens // ""),
   (.context_window.context_window_size // ""),
   (.rate_limits.five_hour.used_percentage // ""),
   (.rate_limits.five_hour.resets_at // ""),
@@ -74,12 +74,9 @@ tok() {
   awk -v n="$1" 'BEGIN { if (n >= 1000000) printf "%.1fM", n/1000000; else printf "%.0fk", n/1000 }' | sed 's/\.0M/M/'
 }
 
-if [ -n "$ctx" ]; then
-  out="${out}${sep}ctx: $(pct "$ctx")"
-  if [ -n "$ctx_size" ]; then
-    used=$(awk -v p="$ctx" -v s="$ctx_size" 'BEGIN { printf "%d", p * s / 100 }')
-    out="${out} ${dim}($(tok "$used")/$(tok "$ctx_size"))${reset}"
-  fi
+if [ -n "$ctx_used" ] && [ -n "$ctx_size" ] && [ "$ctx_size" -gt 0 ]; then
+  ctx_pct=$(awk -v u="$ctx_used" -v s="$ctx_size" 'BEGIN { print u * 100 / s }')
+  out="${out}${sep}ctx: $(pct "$ctx_pct") ${dim}($(tok "$ctx_used")/$(tok "$ctx_size"))${reset}"
 else
   out="${out}${sep}ctx: ${dim}--${reset}"
 fi
