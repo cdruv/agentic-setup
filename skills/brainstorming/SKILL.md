@@ -109,11 +109,9 @@ forward. Process steps are always your calls: writing things up, where
 files go, looking further, how to show something. Do them and say so.
 Ask one at a time. Use plain language, pitched just a little above where
 your human partner is. Match their vocabulary; never use process jargon.
-You never need to quote this skill to your human partner.
-
-Be clear and concise. Lead with what matters. Avoid jargon. When you
-report what you found, give them the most important findings and offer
-the rest.
+You never need to quote this skill or explain its process to your human
+partner. When you report what you found, give them the most important
+findings and offer the rest.
 
 **Get them describing.** Until you know why they want it, ask open
 questions, with no example answers attached. Their own words carry
