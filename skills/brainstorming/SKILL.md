@@ -1,6 +1,7 @@
 ---
 name: brainstorming
-description: "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation)."
+description: "Work out what to build, and why, before anything gets built: questions, approaches, and a design doc. Run only when explicitly invoked."
+disable-model-invocation: true
 license: MIT
 metadata:
   upstream: https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills/brainstorming
