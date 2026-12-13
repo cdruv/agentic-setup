@@ -3,16 +3,7 @@
 Rules for every skill in `skills/`. The supported harnesses are the ids in
 [`harnesses.conf`](../harnesses.conf). `./install.sh --check` enforces what it can; the rest is on you.
 
-**`codex` means the Codex agent in the ChatGPT desktop app**, not the Codex CLI. The app bundles its
-own engine with multi-agent v2 (`spawn_agent(task_name, message, fork_turns, model, reasoning_effort)`,
-`wait_agent`, `followup_task`, `send_message`); the CLI's v1 tools differ. The exact tool schemas the
-app exposes are in its session logs, `~/.codex/sessions/YYYY/MM/DD/*.jsonl` (originator
-`Codex Desktop`). Check there instead of guessing, and recheck after app updates.
-
-**`antigravity` means the Antigravity CLI (`agy`)**, not the desktop app, which reads other folders.
-Docs: https://antigravity.google/docs/subagents/ and `/docs/skills/`. They omit tool parameters; the
-schemas (`invoke_subagent`, `ask_question`) are `jsonschema_description` strings in the binary
-(`strings ~/.local/bin/agy`). Recheck after `agy update`.
+`codex` targets the ChatGPT desktop app. `antigravity` targets the Antigravity CLI (`agy`).
 
 ## Layout
 
@@ -29,18 +20,9 @@ skills/<name>/
 1. **One copy per skill name.** Never make per-harness copies of `SKILL.md`. Cursor reads
    `~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills` and `~/.cursor/skills`, and `agy` reads
    `~/.agents/skills` plus three `~/.gemini` folders, so every copy would show up as a duplicate.
-2. **Write harness differences inline.** Where a step differs, write one labelled line per configured
-   harness, with exact tool names and parameters, and nothing in between:
-   ```
-   **Ask the user.**
-   - **claude-code:** `AskUserQuestion`; in `claude -p`, plain text and end the turn.
-   - **cursor:** `AskQuestion`.
-   - **codex:** `request_user_input` if listed this turn; otherwise plain text and end the turn.
-   - **antigravity:** `ask_question`; in `agy -p`, plain text and end the turn.
-   ```
-   Everything else is harness-neutral. `--check` requires every block to name each configured id once.
-   Say which parameters not to pass. When a skill spawns a named subagent, also give the fallback: a
-   general agent told to read the installed persona file by absolute path.
+2. **Keep instructions harness-neutral.** Name the subagent and describe its assignment. Let the
+   harness handle invocation. If a required agent is unavailable, report the configuration issue.
+   Omit tool signatures, parameter lists and fallback agents.
 3. **Frontmatter** uses only keys all harnesses accept: `name` (equals the folder; lowercase, digits,
    hyphens; ≤ 64), `description` (≤ 1024), `disable-model-invocation`, `license`, `metadata`.
 4. **Explicit-only skills** set `disable-model-invocation: true` (Claude Code, Cursor, Antigravity) and ship
@@ -61,7 +43,7 @@ skills/<name>/
 
 `name` equals the `<agent>` folder. Codex rejects unknown keys; never add `sandbox_mode` or
 `mcp_servers` there (no effect). Set Cursor's `readonly: false` explicitly when the agent edits files.
-The Cursor CLI ignores home-folder subagents, which is why the fallback in rule 2 exists.
+The Cursor CLI ignores home-folder subagents.
 Antigravity has no `effort` key. Its default `tools` are read-only (file reads and messaging), so list
 `tools` when the agent edits files or runs commands, e.g. `[read_file, edit_file, run_command]`; take names
 from a `self` subagent transcript, because a wrong tool name can hang the subagent. Set `mainAgent: false` on spawn-only personas; `agy agents` then omits them, which
@@ -70,26 +52,22 @@ is expected (it lists only main agents).
 ## Global instructions
 
 `global/AGENTS.md` is the one copy of the global instructions; `install.sh` links it to each
-harness's `rules_file` column. Keep it harness-neutral, using the same inline per-harness lines as
-rule 2 where a step differs. Never add a second global file or a per-harness copy: Antigravity reads
+harness's `rules_file` column. Keep it harness-neutral and never add per-harness copies.
+Antigravity reads
 `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md` and their `~/.gemini/config/` twins together, so a
 second copy is loaded twice. Cursor has no global file (User Rules live in its settings), so its
 `rules_file` is `-`.
 
 ## Adding a harness
 
-Add its line to `harnesses.conf` (its `rules_file` from the harness's docs, or `-`), run `./install.sh --check`, and write every block line and subagent
-file it reports missing, from the harness's official docs. Removing one: delete the line, then
-everything `--check` reports stale.
+Add a row to `harnesses.conf` and run `./install.sh --check`. Use the harness’s official docs to
+supply missing subagent files. The check also flags incomplete harness lists in older skills.
+When removing a harness, delete its row and remove stale entries reported by the check.
 
 ## Verifying
 
 1. `bash -n install.sh`; then, in a scratch clone with the change committed, `HOME=<scratch> ./install.sh`,
    `--check`, and a second run that changes nothing.
 2. `./install.sh --check` on the real home reports ok.
-3. Claude Code: `claude -p "/<skill>"` on a fixture repo; the subagent transcript is under
-   `~/.claude/projects/<slug>/<session>/subagents/`.
-4. Codex app and Cursor: run `$<skill>` / `/<skill>` on the fixture; for Codex, confirm the
-   `spawn_agent` call in the session log.
-5. Antigravity: `/skills` lists the skill; run `/<skill>` on the fixture and confirm the
-   `invoke_subagent` call in the transcript.
+3. Run the skill on a fixture in each supported harness. For skills that delegate, confirm the
+   assigned subagent ran and produced the expected result.
