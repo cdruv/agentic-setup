@@ -19,6 +19,7 @@ cause instead. Enforce constraints such as "do not remove" with a type, runtime 
 not a comment.
 
 # Documentation and .md files policy
+
 **User facing files:** Never create new user-facing docs, readme files alongside source changes you add unless explicitly asked by developer. 
 
 **Agent facing files:** Never update existing AGENTS.md files or create new ones, unless one of this applies or explicitly asked by developer:
@@ -29,3 +30,20 @@ If an agentic file change change is necessary, keep agentic files structure hier
 
 If unsure, leave changes to agent-facing files out by default.
 
+# Testing policy
+This policy applies only to new tests you write while implementing or modifying code.
+
+**Unit tests**
+
+Keep new unit tests only if the user requested or approved those tests or requested the coverage
+they provide.
+
+You may write temporary unit tests to validate or debug your changes. Remove them before committing,
+handing off the work, or ending the session, whichever comes first. If you used temporary tests,
+briefly describe what they checked in your final report.
+
+**Smoke, integration, and end-to-end tests**
+
+Prefer writing smoke, integration, and end-to-end tests that exercise the actual product or a major
+component. Favor real devices or simulators and build command-line tools as needed to test different
+scenarios.

@@ -15,7 +15,7 @@
 set -euo pipefail
 
 # Entries that tools install and own themselves; --check does not report them.
-IGNORE=(android-cli synced .system)
+IGNORE=(android-cli synced .system .trash)
 
 REPO="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF="${HARNESSES_CONF:-$REPO/harnesses.conf}"
