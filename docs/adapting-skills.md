@@ -84,7 +84,8 @@ everything `--check` reports stale.
 
 ## Verifying
 
-1. `bash -n install.sh`; then `HOME=<scratch> ./install.sh`, `--check`, and a second run that changes nothing.
+1. `bash -n install.sh`; then, in a scratch clone with the change committed, `HOME=<scratch> ./install.sh`,
+   `--check`, and a second run that changes nothing.
 2. `./install.sh --check` on the real home reports ok.
 3. Claude Code: `claude -p "/<skill>"` on a fixture repo; the subagent transcript is under
    `~/.claude/projects/<slug>/<session>/subagents/`.

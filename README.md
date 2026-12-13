@@ -1,6 +1,6 @@
 # agentic-setup
 
-My take on an agentic coding setup: one repo for skills, subagents, global instructions, and CLI status lines, symlinked into every agent harness I use.
+My take on an agentic coding setup: one repo for skills, subagents, global instructions, and CLI status lines, installed as a versioned, read-only release and symlinked into every agent harness I use.
 
 ## What it covers
 
@@ -13,6 +13,6 @@ My take on an agentic coding setup: one repo for skills, subagents, global instr
 ## Usage
 
 ```sh
-./install.sh          # create or repair symlinks (safe to re-run)
-./install.sh --check  # verify links and harness coverage without changing anything
+./install.sh          # install the committed VERSION and link it into every harness (safe to re-run)
+./install.sh --check  # verify links, harness coverage and VERSION bumps without changing anything
 ```
