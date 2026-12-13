@@ -1,22 +1,25 @@
-# Source code comments policy 
-These rules apply only to application, library and test code. They do not apply to generated,
-build, config, CI, infra, schema or setup files, or to standalone utility scripts.
+# Source code comments policy
 
-Add no new comments, except for these cases:
-- Legal or license headers.
-- Non-obvious behavior forced by an external dependency, platform, vendor or protocol you cannot
-  change. For surprises in your own code, rename, extract, retype or restructure instead.
-- Doc comments that define a public API contract.
-- Issue or RFC links for a constraint the code cannot express.
-- `// prettier-ignore`, and lint suppressions for faulty, pedantic or style-only rules. Never
-  suppress a rule that guards correctness or safety; fix the code.
-If unsure if comment must be written, leave it out by default.
+This policy applies only to application, library and test code. It excludes generated,
+build, config, CI, infrastructure, schema and setup files, and standalone utility scripts.
 
-In places where you would typically add comments, make the code explain itself through names, types and structure.
+Add comments only for the following purposes.
 
-Never write narration, banners, commented-out code or justifications for workarounds; fix the root
-cause instead. Enforce constraints such as "do not remove" with a type, runtime check, test or lint,
-not a comment.
+- Legal and license notices.
+- Non-obvious behavior imposed by external constraints you cannot change.
+- Documentation defining public API contracts.
+- Authoritative references for constraints the code cannot express.
+- Machine-readable directives required for functionality or formatting.
+- Narrowly scoped diagnostic suppressions for faulty, pedantic or style-only rules.
+  Never suppress correctness or safety checks.
+
+When in doubt, omit the comment.
+
+Make intent explicit through names, structure and language features.
+Enforce constraints through code, tests or automated checks wherever possible.
+
+Never write narration, banners, commented-out code or justifications for workarounds.
+Fix the root cause instead.
 
 # Documentation and .md files policy
 
