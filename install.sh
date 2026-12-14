@@ -41,6 +41,7 @@ SEMVER='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 # --check validates the working tree's layout.
 SRC='' SKILL_SOURCES=() GLOBAL_RULES=''
 
+CODEX_AGENTS='' CODEX_EXT=''
 # Parallel arrays filled by load_harnesses, one element per harness.
 H_IDS=() H_SKILLS=() H_AGENTS=() H_EXT=() H_ALSO=() H_RULES=()
 # Parallel arrays filled by load_versioning, one element per versioning.conf line.
@@ -112,6 +113,7 @@ load_harnesses() {
     else
       rules=$(expand_home "$rules") || die "$CONF:$n: rules_file must start with ~ or /"
     fi
+    [[ $id == codex ]] && CODEX_AGENTS=$agents CODEX_EXT=$ext
     H_IDS+=("$id") H_SKILLS+=("$skills") H_AGENTS+=("$agents") H_EXT+=("$ext") H_ALSO+=("$also") H_RULES+=("$rules")
   done <"$CONF"
   ((${#H_IDS[@]})) || die "$CONF lists no harnesses"
@@ -371,18 +373,57 @@ backup() {
   say "  backed up $path -> $dest"
 }
 
-# Make $dest a symlink to $src.
+# Codex discovers symlinked roles but opens their TOML without following symlinks at spawn.
+is_codex_agent_path() {
+  [[ -n $CODEX_AGENTS && ${1%/*} == "$CODEX_AGENTS" && $1 == *."$CODEX_EXT" ]]
+}
+
+verify_codex_hardlinks() {
+  local probe dest
+  [[ -n $CODEX_AGENTS ]] || return 0
+  mkdir -p "$CODEX_AGENTS"
+  probe=$(mktemp "$RELEASES/.link-test.XXXXXX")
+  dest="$CODEX_AGENTS/${probe##*/}"
+  if ! ln "$probe" "$dest"; then
+    rm "$probe"
+    die "Codex agents require hard links between $RELEASES and $CODEX_AGENTS on the same filesystem"
+  fi
+  rm "$dest" "$probe"
+}
+
+link_matches() {
+  local src=$1 dest=$2
+  if is_codex_agent_path "$dest"; then
+    [[ -f $dest && ! -L $dest && ! -L $src && $dest -ef $src ]]
+  else
+    [[ -L $dest && $(readlink "$dest") == "$src" ]]
+  fi
+}
+
+is_codex_agent_link() {
+  local root=$1 dest=$2 name=${2##*/} file
+  is_codex_agent_path "$dest" || return 1
+  for file in "$root"/{skills,.agents/skills}/*/subagents/"${name%.*}"/codex."$CODEX_EXT"; do
+    link_matches "$file" "$dest" && return 0
+  done
+  return 1
+}
+
 ensure_link() {
   local src=$1 dest=$2
+  link_matches "$src" "$dest" && return 0
   if [[ -L $dest ]]; then
-    [[ $(readlink "$dest") == "$src" ]] && return 0
     is_ours "$(readlink "$dest")" && rm "$dest"
   fi
   if [[ -e $dest || -L $dest ]]; then
     backup "$dest"
   fi
   mkdir -p "$(dirname "$dest")"
-  ln -s "$src" "$dest"
+  if is_codex_agent_path "$dest"; then
+    ln "$src" "$dest"
+  else
+    ln -s "$src" "$dest"
+  fi
   say "  linked $dest -> $src"
 }
 
@@ -424,15 +465,24 @@ install() {
   say "config: $CONF (${H_IDS[*]})"
 
   mkdir -p "$RELEASES"
-  incoming=$(mktemp -d "$RELEASES/.incoming.XXXXXX")
-  git_repo archive --format=tar "$commit" | tar -x -f - -C "$incoming"
-  set_source_root "$incoming"
-  skills="$(repo_skills)"           # exit on a name collision before anything is changed
-  subagents="$(repo_subagents)"
-
+  verify_codex_hardlinks
   release="$RELEASES/$version"
-  [[ -e $release ]] && remove_tree "$release"
-  mv "$incoming" "$release"
+  if [[ $I_VERSION != "$version" || ! -d $release ||
+        -n $(changed_since_installed HEAD) || -n $(verify_release "$release") ]]; then
+    incoming=$(mktemp -d "$RELEASES/.incoming.XXXXXX")
+    git_repo archive --format=tar "$commit" | tar -x -f - -C "$incoming"
+    set_source_root "$incoming"
+    skills="$(repo_skills)"
+    subagents="$(repo_subagents)"
+
+    if [[ -n $I_VERSION && -n $CODEX_AGENTS ]]; then
+      for entry in "$CODEX_AGENTS"/*."$CODEX_EXT"; do
+        is_codex_agent_link "$RELEASES/$I_VERSION" "$entry" && rm -f "$entry"
+      done
+    fi
+    [[ -e $release ]] && remove_tree "$release"
+    mv "$incoming" "$release"
+  fi
   chmod -R a-w "$release"
   say "release: $release"
   set_source_root "$release"
@@ -586,7 +636,7 @@ check_links() {
       file="$dir/${H_IDS[$i]}.${H_EXT[$i]}"
       [[ -f $file ]] || continue      # reported by the layout check
       dest="${H_AGENTS[$i]}/$agent.${H_EXT[$i]}"
-      [[ -L $dest && $(readlink "$dest") == "$file" ]] || say "not linked: $dest (run ./install.sh)"
+      link_matches "$file" "$dest" || say "not linked: $dest (run ./install.sh)"
     done <<<"$subagents"
   done
 
@@ -614,6 +664,7 @@ check_foreign() {
     for entry in "$target"/* "$target"/.[!.]*; do
       [[ -e $entry || -L $entry ]] || continue
       is_ignored "${entry##*/}" && continue
+      is_codex_agent_link "$SRC" "$entry" && continue
       [[ -L $entry && $(readlink "$entry") == "$SRC"/* && -e $entry ]] && continue
       if [[ -L $entry ]]; then
         say "not from the installed release: $entry -> $(readlink "$entry")"

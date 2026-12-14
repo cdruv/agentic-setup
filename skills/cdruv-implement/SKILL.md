@@ -7,7 +7,7 @@ description: Orchestrator-workers workflow for medium-to-large implementation ta
 
 Follow the user’s requirements, decisions, and scope. If an unresolved choice would materially affect the outcome or restrict development/testing process, ask the user as soon as you identify it.
 
-Use `cdruv-worker` for all subagent assignments without overriding its model or effort. If unavailable, report the configuration issue.
+Use `cdruv-worker` for all subagent assignments without overriding its model or effort. If unavailable, report the configuration issue and pause main execution until the issue is resolved with the user.
 
 Use the supplied plan or have a fresh subagent inspect the repository and propose milestones, dependencies, and acceptance checks. Track progress in a temporary file in the repo so work can resume after compaction (never commit it). Remove that file after verified completion.
 
